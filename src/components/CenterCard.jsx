@@ -41,7 +41,7 @@ export default function CenterCard({ center }) {
         {/* Locality Tag */}
         <div className="absolute top-3 right-3 bg-slate-900/80 backdrop-blur-md text-white text-xs font-semibold px-2.5 py-1 rounded-full flex items-center gap-1">
           <MapPin className="w-3 h-3 text-cyan-400" />
-          <span>{center.locality}</span>
+          <span>{center.locality || center.location}</span>
         </div>
 
         {/* Distance & Real-Time Availability Tag */}
@@ -78,7 +78,7 @@ export default function CenterCard({ center }) {
 
           {/* Quick Service Badges */}
           <div className="flex flex-wrap gap-1.5 mb-4">
-            {center.services.slice(0, 3).map((srv) => (
+            {(center.services || []).slice(0, 3).map((srv) => (
               <span
                 key={srv.id}
                 className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md"
@@ -104,7 +104,7 @@ export default function CenterCard({ center }) {
               Starts from
             </span>
             <div className="flex items-baseline gap-1">
-              <span className="text-xl font-black text-slate-900">₹{center.startingPrice}</span>
+              <span className="text-xl font-black text-slate-900">₹{center.startingPrice || center.starting_price || 149}</span>
               <span className="text-xs text-slate-500">/wash</span>
             </div>
           </div>

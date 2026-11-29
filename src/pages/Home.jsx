@@ -68,10 +68,10 @@ export default function Home() {
   // Compute Haversine distance for each active center
   const centersWithDistance = useMemo(() => {
     return centers
-      .filter((c) => c.status !== 'inactive')
+      .filter((c) => c.status !== 'inactive' && c.active !== false)
       .map((center) => {
-        const centerLat = center.latitude || 12.9716;
-        const centerLon = center.longitude || 77.5946;
+        const centerLat = Number(center.latitude ?? center.lat) || 12.9716;
+        const centerLon = Number(center.longitude ?? center.lng) || 77.5946;
 
         const distanceInKm = getDistanceInKm(
           userLocation.latitude,

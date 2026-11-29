@@ -25,6 +25,19 @@ export const supabase = isSupabaseConfigured
 
 const LOCAL_USERS_KEY = 'washslot_local_users_v7';
 
+// Standard operational slots across every onboarded center (Requirement #2)
+export const STANDARD_OPERATIONAL_SLOTS = [
+  '09:00 AM',
+  '10:00 AM',
+  '11:00 AM',
+  '12:00 PM',
+  '02:00 PM',
+  '03:00 PM',
+  '04:00 PM',
+  '05:00 PM',
+  '06:00 PM',
+];
+
 // Helper for local offline mock users storage
 function getLocalUsers() {
   try {
@@ -373,52 +386,81 @@ export async function signOutWithSupabase() {
  */
 export function mapDbCenterToJs(c) {
   if (!c) return null;
+  const latVal = Number(c.latitude ?? c.lat) || 12.9716;
+  const lngVal = Number(c.longitude ?? c.lng) || 77.5946;
+  const areaVal = c.locality || c.location || 'Bengaluru';
+  const capacityVal = Number(c.max_capacity_per_slot ?? c.max_capacity ?? c.maxCapacityPerSlot) || 2;
+  const contactVal = c.admin_contact_number || c.admin_contact || c.adminContactNumber || c.phone || '+91 98860 00000';
+  const pinVal = c.vendor_pin || c.vendorPin || '1234';
+  const activeStatus = c.status || (c.active === false ? 'inactive' : 'active');
+
   return {
     id: c.id,
     name: c.name,
     tagline: c.tagline || 'Bengaluru verified detailing studio',
-    locality: c.locality,
+    locality: areaVal,
+    location: areaVal,
     address: c.address,
-    latitude: Number(c.latitude) || 12.9716,
-    longitude: Number(c.longitude) || 77.5946,
-    startingPrice: Number(c.starting_price) || 249,
-    maxCapacityPerSlot: Number(c.max_capacity_per_slot) || 2,
-    phone: c.phone || '+91 98450 00000',
-    adminContactNumber: c.admin_contact_number || c.phone || '+91 98860 00000',
-    vendorPin: c.vendor_pin || '1234',
-    status: c.status || 'active',
+    latitude: latVal,
+    longitude: lngVal,
+    lat: latVal,
+    lng: lngVal,
+    startingPrice: Number(c.starting_price || c.startingPrice) || 149,
+    maxCapacityPerSlot: capacityVal,
+    max_capacity: capacityVal,
+    phone: c.phone || contactVal,
+    adminContactNumber: contactVal,
+    admin_contact: contactVal,
+    vendorPin: pinVal,
+    vendor_pin: pinVal,
+    status: activeStatus,
+    active: activeStatus !== 'inactive',
     rating: Number(c.rating) || 4.8,
-    reviewsCount: Number(c.reviews_count) || 0,
+    reviewsCount: Number(c.reviews_count || c.reviewsCount) || 0,
     image: c.image || 'https://images.unsplash.com/photo-1520340356584-f9917d1eea6f?auto=format&fit=crop&w=1200&q=80',
-    coverImage: c.cover_image || 'https://images.unsplash.com/photo-1601362840469-51e4d8d58785?auto=format&fit=crop&w=1600&q=80',
+    coverImage: c.cover_image || c.coverImage || c.image || 'https://images.unsplash.com/photo-1601362840469-51e4d8d58785?auto=format&fit=crop&w=1600&q=80',
     timings: c.timings || '08:00 AM - 08:30 PM',
     categories: Array.isArray(c.categories) ? c.categories : ['car', 'bike', 'foam'],
     facilities: Array.isArray(c.facilities) ? c.facilities : ['Water Recycling', 'Waiting Lounge', 'Free Wi-Fi', 'UPI Accepted'],
     services: Array.isArray(c.services) && c.services.length > 0 ? c.services : [
       {
         id: `srv-${c.id}-1`,
-        title: 'Quick Express Foam Wash',
-        vehicleType: 'Both',
+        title: 'Bike Express Wash',
+        vehicleType: 'Bike',
+        category: 'bike',
+        price: 149,
+        originalPrice: 199,
+        duration: '20 mins',
+        popular: true,
+        description: 'Touchless snow foam rinse, high-pressure jet wash, and tire shine coating.',
+        includes: ['Touchless foam rinse', 'High-pressure jet wash', 'Motul chain lube', 'Tire shine coating']
+      },
+      {
+        id: `srv-${c.id}-2`,
+        title: 'Quick Foam Wash',
+        vehicleType: 'Car',
         category: 'foam',
-        price: Number(c.starting_price) || 249,
-        originalPrice: (Number(c.starting_price) || 249) + 100,
+        price: 299,
+        originalPrice: 399,
         duration: '30 mins',
         popular: true,
         description: 'High-pressure touchless snow foam wash, underbody rinse, and microfiber hand-drying.',
         includes: ['Touchless snow foam', 'High-pressure underbody rinse', 'Tire shine coating', 'Streak-free window wipe']
+      },
+      {
+        id: `srv-${c.id}-3`,
+        title: 'Deep Interior Vacuum & Wash',
+        vehicleType: 'Car',
+        category: 'foam',
+        price: 699,
+        originalPrice: 899,
+        duration: '55 mins',
+        popular: false,
+        description: 'Complete exterior foam wash plus 360-degree cabin vacuuming, mat scrubbing, and AC vent steam sanitization.',
+        includes: ['Exterior snow foam wash', 'Deep cabin vacuuming', 'Boot & carpet scrub', 'AC vent steam sanitization']
       }
     ],
-    timeSlots: Array.isArray(c.time_slots) && c.time_slots.length > 0 ? c.time_slots : [
-      { time: '09:00 AM', available: true },
-      { time: '10:00 AM', available: true },
-      { time: '11:00 AM', available: true },
-      { time: '12:00 PM', available: true },
-      { time: '01:30 PM', available: true },
-      { time: '03:00 PM', available: true },
-      { time: '04:30 PM', available: true },
-      { time: '06:00 PM', available: true },
-      { time: '07:00 PM', available: true }
-    ],
+    timeSlots: Array.isArray(c.time_slots) && c.time_slots.length > 0 ? c.time_slots : STANDARD_OPERATIONAL_SLOTS.map((t) => ({ time: t, available: true })),
     reviews: Array.isArray(c.reviews) ? c.reviews : []
   };
 }
@@ -450,7 +492,44 @@ export async function fetchCentersFromSupabase() {
     }
 
     if (!data || data.length === 0) return [];
-    return data.map(mapDbCenterToJs);
+
+    // Also fetch verified reviews to aggregate accurately
+    let allReviews = [];
+    try {
+      const { data: revData } = await supabase
+        .from('reviews')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (Array.isArray(revData)) {
+        allReviews = revData;
+      }
+    } catch (e) {
+      console.warn('[Supabase Fetch Reviews Notice]:', e.message);
+    }
+
+    return data.map((c) => {
+      const centerObj = mapDbCenterToJs(c);
+      const centerReviews = allReviews
+        .filter((r) => r.center_id === c.id || r.centerId === c.id)
+        .map((r) => ({
+          id: r.id,
+          customerName: r.customer_name || r.customerName || 'Verified Customer',
+          rating: Number(r.rating) || 5,
+          comment: r.comment || '',
+          vehicleModel: r.vehicle_model || r.vehicleModel || 'Verified Vehicle',
+          date: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent',
+          verified: true,
+        }));
+
+      if (centerReviews.length > 0) {
+        centerObj.reviews = centerReviews;
+        centerObj.reviewsCount = centerReviews.length;
+        const totalRating = centerReviews.reduce((sum, r) => sum + r.rating, 0);
+        centerObj.rating = Math.round((totalRating / centerReviews.length) * 10) / 10;
+      }
+
+      return centerObj;
+    });
   } catch (err) {
     console.warn('[Supabase Fetch Centers Error]:', err.message);
     return [];
@@ -482,16 +561,22 @@ export async function syncCenterToSupabase(center) {
       id: center.id,
       name: center.name,
       tagline: center.tagline,
-      locality: center.locality,
+      locality: center.locality || center.location || 'Bengaluru',
+      location: center.location || center.locality || 'Bengaluru',
       address: center.address,
-      latitude: center.latitude,
-      longitude: center.longitude,
-      starting_price: center.startingPrice,
-      max_capacity_per_slot: center.maxCapacityPerSlot || 2,
-      phone: center.phone,
-      admin_contact_number: center.adminContactNumber || center.phone,
-      vendor_pin: center.vendorPin || '1234',
+      latitude: center.latitude || center.lat || 12.9716,
+      longitude: center.longitude || center.lng || 77.5946,
+      lat: center.lat || center.latitude || 12.9716,
+      lng: center.lng || center.longitude || 77.5946,
+      starting_price: center.startingPrice || 149,
+      max_capacity_per_slot: center.maxCapacityPerSlot || center.max_capacity || 2,
+      max_capacity: center.max_capacity || center.maxCapacityPerSlot || 2,
+      phone: center.phone || center.adminContactNumber || '+91 98765 43210',
+      admin_contact_number: center.adminContactNumber || center.admin_contact || center.phone || '+91 98765 43210',
+      admin_contact: center.admin_contact || center.adminContactNumber || center.phone || '+91 98765 43210',
+      vendor_pin: center.vendorPin || center.vendor_pin || '1234',
       status: center.status || 'active',
+      active: center.status !== 'inactive',
       rating: center.rating || 4.8,
       reviews_count: center.reviewsCount || 0,
       image: center.image || '',
@@ -500,7 +585,7 @@ export async function syncCenterToSupabase(center) {
       categories: center.categories || ['car', 'bike', 'foam'],
       facilities: center.facilities || [],
       services: center.services || [],
-      time_slots: center.timeSlots || [],
+      time_slots: center.timeSlots || STANDARD_OPERATIONAL_SLOTS.map((t) => ({ time: t, available: true })),
       reviews: center.reviews || [],
     };
 
@@ -545,23 +630,23 @@ export async function fetchBookingsFromSupabase() {
 
     return data.map((b) => ({
       id: b.id,
-      centerId: b.center_id,
-      centerName: b.center_name,
-      locality: b.locality,
-      customerName: b.customer_name,
-      customerPhone: b.customer_phone,
-      customerEmail: b.customer_email,
-      vehicleNumber: b.vehicle_number,
-      vehicleModel: b.vehicle_model,
-      vehicleType: b.vehicle_type || 'Car',
-      serviceName: b.service_name,
-      price: b.price,
-      bookingDate: b.booking_date,
-      slotTime: b.slot_time,
+      centerId: b.center_id || b.centerId,
+      centerName: b.center_name || b.centerName,
+      locality: b.locality || 'Bengaluru',
+      customerName: b.customer_name || b.customerName,
+      customerPhone: b.customer_phone || b.customerPhone,
+      customerEmail: b.customer_email || b.customerEmail || '',
+      vehicleNumber: b.vehicle_number || b.vehicleNumber,
+      vehicleModel: b.vehicle_model || b.vehicleModel,
+      vehicleType: b.vehicle_type || b.vehicleType || 'Car',
+      serviceName: b.service_name || b.serviceName,
+      price: Number(b.price) || 0,
+      bookingDate: b.booking_date || b.date || b.bookingDate,
+      slotTime: b.slot_time || b.slotTime,
       otp: b.otp,
       status: b.status,
-      createdAt: b.created_at,
-      completedAt: b.completed_at,
+      createdAt: b.created_at || b.createdAt,
+      completedAt: b.completed_at || b.completedAt,
     }));
   } catch (err) {
     console.warn('[Supabase Fetch Bookings Error]:', err.message);
@@ -593,7 +678,7 @@ export async function syncBookingToSupabase(booking) {
       id: booking.id,
       center_id: booking.centerId,
       center_name: booking.centerName,
-      locality: booking.locality,
+      locality: booking.locality || 'Bengaluru',
       customer_name: booking.customerName,
       customer_phone: booking.customerPhone,
       customer_email: booking.customerEmail || '',
@@ -603,6 +688,7 @@ export async function syncBookingToSupabase(booking) {
       service_name: booking.serviceName,
       price: booking.price,
       booking_date: booking.bookingDate,
+      date: booking.bookingDate,
       slot_time: booking.slotTime,
       status: booking.status,
       otp: booking.otp,

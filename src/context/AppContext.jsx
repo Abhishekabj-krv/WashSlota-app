@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { BENGALURU_STARTER_CENTERS_SEED } from '../data/mockData';
+import { DEFAULT_BENGALURU_CENTERS, BENGALURU_STARTER_CENTERS_SEED } from '../data/mockData';
 import {
   isSupabaseConfigured,
   supabase,
@@ -14,6 +14,8 @@ import {
   syncBookingToSupabase,
   updateBookingInSupabase,
   syncReviewToSupabase,
+  mapDbCenterToJs,
+  STANDARD_OPERATIONAL_SLOTS,
 } from '../lib/supabase';
 
 const AppContext = createContext();
@@ -36,17 +38,20 @@ export function AppProvider({ children }) {
     return null;
   });
 
-  // Centers list: starts clean (empty), fetched dynamically from Supabase
+  // Centers list: initialized with DEFAULT_BENGALURU_CENTERS if cache is empty
   const [centers, setCenters] = useState(() => {
     try {
       const savedCenters = localStorage.getItem(CENTERS_STORAGE_KEY);
       if (savedCenters) {
-        return JSON.parse(savedCenters);
+        const parsed = JSON.parse(savedCenters);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
       }
     } catch (e) {
       console.error('Failed to parse centers from storage:', e);
     }
-    return [];
+    return DEFAULT_BENGALURU_CENTERS;
   });
 
   // Bookings list: starts clean (empty), fetched dynamically from Supabase
@@ -146,11 +151,22 @@ export function AppProvider({ children }) {
     }
   };
 
-  // 2. Fetch Centers dynamically from Supabase database on mount
+  // 2. Fetch Centers dynamically from Supabase database on mount & auto-seed if empty
   useEffect(() => {
-    fetchCentersFromSupabase().then((data) => {
-      if (Array.isArray(data)) {
+    fetchCentersFromSupabase().then(async (data) => {
+      if (Array.isArray(data) && data.length > 0) {
         setCenters(data);
+      } else {
+        // If Supabase table is empty (0 rows) or unreachable, automatically insert these 4 default centers
+        console.log('[Auto-Seed] Empty centers table detected. Seeding 4 default Bengaluru centers...');
+        setCenters(DEFAULT_BENGALURU_CENTERS);
+        for (const c of DEFAULT_BENGALURU_CENTERS) {
+          try {
+            await syncCenterToSupabase(c);
+          } catch (err) {
+            console.warn('[Auto-Seed] Error syncing center to Supabase:', err);
+          }
+        }
       }
     });
   }, []);
@@ -163,6 +179,100 @@ export function AppProvider({ children }) {
       }
     });
   }, [currentUser]);
+
+  // 4. Supabase Realtime Listener (Requirement #2)
+  // Listens to live postgres_changes on 'bookings' and 'centers' to sync without manual reload
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+
+    const channel = supabase
+      .channel('washslot-live-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'bookings' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const row = payload.new;
+            const newBooking = {
+              id: row.id,
+              centerId: row.center_id || row.centerId,
+              centerName: row.center_name || row.centerName,
+              locality: row.locality || 'Bengaluru',
+              customerName: row.customer_name || row.customerName,
+              customerPhone: row.customer_phone || row.customerPhone,
+              customerEmail: row.customer_email || row.customerEmail || '',
+              vehicleNumber: row.vehicle_number || row.vehicleNumber,
+              vehicleModel: row.vehicle_model || row.vehicleModel,
+              vehicleType: row.vehicle_type || row.vehicleType || 'Car',
+              serviceName: row.service_name || row.serviceName,
+              price: Number(row.price) || 0,
+              bookingDate: row.booking_date || row.date || row.bookingDate,
+              slotTime: row.slot_time || row.slotTime,
+              otp: row.otp,
+              status: row.status,
+              createdAt: row.created_at || row.createdAt,
+              completedAt: row.completed_at || row.completedAt,
+            };
+            setBookings((prev) => {
+              const idx = prev.findIndex((b) => b.id === newBooking.id);
+              if (idx >= 0) {
+                const updated = [...prev];
+                updated[idx] = newBooking;
+                return updated;
+              }
+              return [newBooking, ...prev];
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            const row = payload.new;
+            setBookings((prev) =>
+              prev.map((b) => {
+                if (b.id === row.id) {
+                  return {
+                    ...b,
+                    status: row.status,
+                    completedAt: row.completed_at || b.completedAt,
+                    otp: row.otp || b.otp,
+                  };
+                }
+                return b;
+              })
+            );
+          } else if (payload.eventType === 'DELETE') {
+            setBookings((prev) => prev.filter((b) => b.id !== payload.old.id));
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'centers' },
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+            const newCenter = mapDbCenterToJs(payload.new);
+            setCenters((prev) => {
+              const idx = prev.findIndex((c) => c.id === newCenter.id);
+              if (idx >= 0) {
+                const updated = [...prev];
+                updated[idx] = newCenter;
+                return updated;
+              }
+              return [newCenter, ...prev];
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            const updatedCenter = mapDbCenterToJs(payload.new);
+            setCenters((prev) =>
+              prev.map((c) => (c.id === updatedCenter.id ? { ...c, ...updatedCenter } : c))
+            );
+          } else if (payload.eventType === 'DELETE') {
+            setCenters((prev) => prev.filter((c) => c.id !== payload.old.id));
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   // Sync current user to localStorage
   useEffect(() => {
@@ -335,17 +445,7 @@ export function AppProvider({ children }) {
       }
     ];
 
-    const defaultSlots = [
-      { time: '09:00 AM', available: true },
-      { time: '10:00 AM', available: true },
-      { time: '11:00 AM', available: true },
-      { time: '12:00 PM', available: true },
-      { time: '01:30 PM', available: true },
-      { time: '03:00 PM', available: true },
-      { time: '04:30 PM', available: true },
-      { time: '06:00 PM', available: true },
-      { time: '07:00 PM', available: true }
-    ];
+    const defaultSlots = STANDARD_OPERATIONAL_SLOTS.map((t) => ({ time: t, available: true }));
 
     const createdCenter = {
       id: slug,
@@ -387,12 +487,11 @@ export function AppProvider({ children }) {
    * Super Admin Function: Seed Starter Bengaluru Studios into clean database
    */
   const seedDefaultCenters = async () => {
-    const starterCenters = BENGALURU_STARTER_CENTERS_SEED;
-    setCenters(starterCenters);
-    for (const c of starterCenters) {
+    setCenters(DEFAULT_BENGALURU_CENTERS);
+    for (const c of DEFAULT_BENGALURU_CENTERS) {
       await syncCenterToSupabase(c);
     }
-    return starterCenters;
+    return DEFAULT_BENGALURU_CENTERS;
   };
 
   /**
@@ -459,7 +558,7 @@ export function AppProvider({ children }) {
     const bookingDate = newBookingData.bookingDate || 'Today';
     const slotTime = newBookingData.slotTime;
     const targetCenter = centers.find((c) => c.id === newBookingData.centerId);
-    const maxCapacity = targetCenter?.maxCapacityPerSlot || 2;
+    const maxCapacity = Number(targetCenter?.maxCapacityPerSlot || targetCenter?.max_capacity) || 2;
 
     // Real-time slot conflict check
     const activeCount = bookings.filter((b) =>
@@ -566,13 +665,13 @@ export function AppProvider({ children }) {
   };
 
   /**
-   * Reset mock data / clean state
+   * Reset mock data / restore default Bengaluru centers
    */
   const resetToInitialData = () => {
     setBookings([]);
-    setCenters([]);
+    setCenters(DEFAULT_BENGALURU_CENTERS);
     localStorage.removeItem(BOOKINGS_STORAGE_KEY);
-    localStorage.removeItem(CENTERS_STORAGE_KEY);
+    localStorage.setItem(CENTERS_STORAGE_KEY, JSON.stringify(DEFAULT_BENGALURU_CENTERS));
   };
 
   return (

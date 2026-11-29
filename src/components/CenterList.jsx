@@ -17,7 +17,8 @@ export default function CenterList({
     return centers.filter((center) => {
       // 1. Locality Filter (Supports 'All Bengaluru' and individual hubs)
       if (selectedLocality && selectedLocality !== 'All Bengaluru' && selectedLocality !== 'All Localities') {
-        if (center.locality.toLowerCase() !== selectedLocality.toLowerCase()) {
+        const area = (center.locality || center.location || '').toLowerCase();
+        if (area !== selectedLocality.toLowerCase()) {
           return false;
         }
       }
@@ -128,9 +129,11 @@ export default function CenterList({
           </div>
           {centers.length === 0 ? (
             <>
-              <h3 className="text-lg font-bold text-slate-900 mb-2">No washing studios onboarded yet</h3>
+              <h3 className="text-lg font-bold text-slate-900 mb-2">
+                No washing studios active in this area yet. Check back soon!
+              </h3>
               <p className="text-xs sm:text-sm text-slate-500 mb-4 leading-relaxed">
-                The database is in clean production state. Platform administrators can onboard Bengaluru washing studios via the Founder Portal.
+                Platform administrators can onboard Bengaluru washing studios via the Founder Portal.
               </p>
             </>
           ) : (

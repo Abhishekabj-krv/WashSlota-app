@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { 
@@ -21,6 +21,12 @@ export default function PartnerLogin() {
   const [vendorPin, setVendorPin] = useState('');
   const [vendorError, setVendorError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!selectedCenterId && centers.length > 0) {
+      setSelectedCenterId(centers[0].id);
+    }
+  }, [centers, selectedCenterId]);
 
   const isAlreadyVendor = currentUser?.role === 'vendor';
 

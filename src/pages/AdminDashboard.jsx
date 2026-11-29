@@ -80,22 +80,23 @@ export default function AdminDashboard() {
 
   // Directory Filtered Centers
   const filteredCenters = centers.filter((c) => {
-    if (directoryLocality !== 'All' && c.locality.toLowerCase() !== directoryLocality.toLowerCase()) {
+    const area = (c.locality || c.location || '').toLowerCase();
+    if (directoryLocality !== 'All' && area !== directoryLocality.toLowerCase()) {
       return false;
     }
     if (directorySearch.trim() !== '') {
       const q = directorySearch.toLowerCase().trim();
       const matchName = c.name.toLowerCase().includes(q);
-      const matchLocality = c.locality.toLowerCase().includes(q);
-      const matchAddress = c.address.toLowerCase().includes(q);
+      const matchLocality = area.includes(q);
+      const matchAddress = (c.address || '').toLowerCase().includes(q);
       if (!matchName && !matchLocality && !matchAddress) return false;
     }
     return true;
   });
 
-  const handleLogout = () => {
-    logoutUser();
-    navigate('/login');
+  const handleLogout = async () => {
+    await logoutUser();
+    navigate('/founder-portal');
   };
 
   // Inline Form Submit with custom zone and coordinates resolution

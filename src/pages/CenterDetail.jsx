@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useEffect,useMemo } from 'react';
+// import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { 
   ArrowLeft, 
@@ -28,6 +29,8 @@ import {
   Zap
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { STANDARD_OPERATIONAL_SLOTS } from '../lib/supabase';
+import { getDistanceInKm, formatDistance, DEFAULT_BENGALURU_COORDS } from '../utils/distance';
 
 export default function CenterDetail() {
   const { id } = useParams();
@@ -52,8 +55,35 @@ export default function CenterDetail() {
   );
   const [selectedDate, setSelectedDate] = useState('Today');
   const [selectedSlot, setSelectedSlot] = useState(
-    center?.timeSlots?.[0]?.time || '10:00 AM'
+    center?.timeSlots?.[0]?.time || '09:00 AM'
   );
+
+  // User location for Haversine distance calculation
+  const [userCoords, setUserCoords] = useState(DEFAULT_BENGALURU_COORDS);
+
+  useEffect(() => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setUserCoords({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          });
+        },
+        () => {
+          setUserCoords(DEFAULT_BENGALURU_COORDS);
+        },
+        { timeout: 7000, maximumAge: 60000 }
+      );
+    }
+  }, []);
+
+  // Sync selected service and slot when center loads or switches
+  useEffect(() => {
+    if (center?.services?.[0]?.id && !selectedServiceId) {
+      setSelectedServiceId(center.services[0].id);
+    }
+  }, [center?.id, center?.services]);
 
   // Customer vehicle & contact info (pre-fill from currentUser if available)
   const [customerName, setCustomerName] = useState(
@@ -65,6 +95,15 @@ export default function CenterDetail() {
   const [vehicleNumber, setVehicleNumber] = useState('');
   const [vehicleModel, setVehicleModel] = useState('');
   const [formError, setFormError] = useState('');
+
+  // Calculate straight-line distance from user's location to this center
+  const distanceText = useMemo(() => {
+    if (!center) return null;
+    const cLat = Number(center.latitude ?? center.lat) || DEFAULT_BENGALURU_COORDS.latitude;
+    const cLng = Number(center.longitude ?? center.lng) || DEFAULT_BENGALURU_COORDS.longitude;
+    const dist = getDistanceInKm(userCoords.latitude, userCoords.longitude, cLat, cLng);
+    return formatDistance(dist);
+  }, [center, userCoords]);
 
   // Lazy Customer Checkout Modal state (Requirement #1)
   const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
@@ -99,12 +138,33 @@ export default function CenterDetail() {
     return center.services;
   }, [center, serviceFilter]);
 
-  // Days tab data
-  const dateOptions = [
-    { label: 'Today', subText: 'Oct 22' },
-    { label: 'Tomorrow', subText: 'Oct 23' },
-    { label: 'Friday', subText: 'Oct 24' }
-  ];
+  // Standardized dynamic operational slots for this center
+  const operationalSlots = useMemo(() => {
+    if (center?.timeSlots && center.timeSlots.length > 0) {
+      return center.timeSlots;
+    }
+    return STANDARD_OPERATIONAL_SLOTS.map((t) => ({ time: t, available: true }));
+  }, [center?.timeSlots]);
+
+  // Dynamic Days tab data (Today, Tomorrow, and Next Day with real dates)
+  const dateOptions = useMemo(() => {
+    const today = new Date();
+    const tomorrow = new Date();
+    tomorrow.setDate(today.getDate() + 1);
+    const dayAfter = new Date();
+    dayAfter.setDate(today.getDate() + 2);
+
+    const formatSub = (d) =>
+      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const getWeekday = (d) =>
+      d.toLocaleDateString('en-US', { weekday: 'long' });
+
+    return [
+      { label: 'Today', subText: formatSub(today) },
+      { label: 'Tomorrow', subText: formatSub(tomorrow) },
+      { label: getWeekday(dayAfter), subText: formatSub(dayAfter) }
+    ];
+  }, []);
 
   // Check if logged-in customer has a completed booking at this center (Verified Review Guardrail)
   const hasCompletedBooking = useMemo(() => {
@@ -186,7 +246,7 @@ export default function CenterDetail() {
         (b.status === 'pending' || b.status === 'accepted')
     ).length;
 
-    const maxCapacity = center.maxCapacityPerSlot || 2;
+    const maxCapacity = Number(center.maxCapacityPerSlot || center.max_capacity) || 2;
     if (activeCount >= maxCapacity) {
       setFormError(`Slot "${selectedSlot}" on ${selectedDate} is full / locked (${activeCount}/${maxCapacity} bays reserved). Please pick an available slot.`);
       return;
@@ -364,8 +424,14 @@ export default function CenterDetail() {
                 Verified Studio
               </span>
               <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/20 text-white backdrop-blur-md">
-                {center.locality}, Bengaluru
+                {center.locality || center.location}, Bengaluru
               </span>
+              {distanceText && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-cyan-400 text-slate-950 shadow-xs">
+                  <Navigation className="w-3 h-3 fill-slate-950 text-slate-950" />
+                  <span>{distanceText}</span>
+                </span>
+              )}
               <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-400 text-slate-950">
                 <Star className="w-3 h-3 fill-slate-950" />
                 <span>{center.rating} ({center.reviewsCount} reviews)</span>
@@ -384,6 +450,12 @@ export default function CenterDetail() {
                 <MapPin className="w-3.5 h-3.5 text-brand-400 shrink-0" />
                 <span className="truncate max-w-xs">{center.address}</span>
               </span>
+              {distanceText && (
+                <span className="flex items-center gap-1 text-cyan-300 font-semibold">
+                  <Navigation className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span>{distanceText} from your location</span>
+                </span>
+              )}
               <span className="flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-brand-400 shrink-0" />
                 <span>{center.timings}</span>
@@ -587,8 +659,8 @@ export default function CenterDetail() {
                 </span>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-3">
-                  {center.timeSlots.map((slot, idx) => {
-                    const maxCapacity = center.maxCapacityPerSlot || 2;
+                  {operationalSlots.map((slot, idx) => {
+                    const maxCapacity = Number(center.maxCapacityPerSlot || center.max_capacity) || 2;
                     
                     // Count active bookings ('pending' | 'accepted')
                     const activeCount = bookings.filter(
@@ -622,11 +694,11 @@ export default function CenterDetail() {
                         
                         {isSlotFull ? (
                           <span className="block text-[9px] font-black uppercase mt-1 px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-700 tracking-wider">
-                            SLOT FULL / LOCKED
+                            SLOT FULL
                           </span>
                         ) : (
                           <span className={`block text-[9px] uppercase font-bold mt-1 ${isSelected ? 'text-emerald-300' : 'text-emerald-600'}`}>
-                            {remainingBays} bay{remainingBays > 1 ? 's' : ''} left
+                            {remainingBays} slot{remainingBays > 1 ? 's' : ''} left
                           </span>
                         )}
                       </button>

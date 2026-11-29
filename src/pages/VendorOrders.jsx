@@ -82,9 +82,9 @@ export default function VendorOrders() {
   };
 
   // Secure Customer-Held OTP Verification (Requirement #2)
-  const handleVerifyOrderOtp = (orderId) => {
+  const handleVerifyOrderOtp = async (orderId) => {
     const entered = orderOtpInputs[orderId] || '';
-    const res = verifyBookingOtp(orderId, entered);
+    const res = await verifyBookingOtp(orderId, entered);
 
     if (res.success) {
       setOrderSuccess((prev) => ({ ...prev, [orderId]: res.message }));
